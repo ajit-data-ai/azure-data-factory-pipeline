@@ -1,0 +1,64 @@
+{
+  "name": "IngestSalesFromBlob",
+  "properties": {
+    "description": "Copies daily sales CSV from ADLS raw zone to Synapse staging table, then triggers the transformation pipeline.",
+    "activities": [
+      {
+        "name": "CopySalesCSV",
+        "type": "Copy",
+        "dependsOn": [],
+        "typeProperties": {
+          "source": {
+            "type": "DelimitedTextSource",
+            "storeSettings": {
+              "type": "AzureBlobFSReadSettings",
+              "recursive": false,
+              "wildcardFolderPath": "@concat('sales/', formatDateTime(pipeline().parameters.runDate, 'yyyy/MM/dd'))",
+              "wildcardFileName": "*.csv"
+            },
+            "formatSettings": {
+              "type": "DelimitedTextReadSettings",
+              "firstRowAsHeader": true
+            }
+          },
+          "sink": {
+            "type": "SqlDWSink",
+            "allowPolyBase": true,
+            "polyBaseSettings": {
+              "rejectValue": 0,
+              "rejectType": "value",
+              "useTypeDefault": false
+            },
+            "tableOption": "autoCreate",
+            "writeBatchSize": 10000
+          },
+          "enableStaging": true,
+          "stagingSettings": {
+            "linkedServiceName": { "referenceName": "AzureBlobStorageLinkedService", "type": "LinkedServiceReference" }
+          }
+        },
+        "inputs": [
+          { "referenceName": "SalesCSVDataset", "type": "DatasetReference" }
+        ],
+        "outputs": [
+          { "referenceName": "SynapseRawSalesDataset", "type": "DatasetReference" }
+        ]
+      },
+      {
+        "name": "RunTransformation",
+        "type": "ExecutePipeline",
+        "dependsOn": [
+          { "activity": "CopySalesCSV", "dependencyConditions": ["Succeeded"] }
+        ],
+        "typeProperties": {
+          "pipeline": { "referenceName": "TransformSales", "type": "PipelineReference" },
+          "waitOnCompletion": true,
+          "parameters": { "runDate": "@pipeline().parameters.runDate" }
+        }
+      }
+    ],
+    "parameters": {
+      "runDate": { "type": "string", "defaultValue": "@utcnow()" }
+    }
+  }
+}
