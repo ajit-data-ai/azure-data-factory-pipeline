@@ -1,0 +1,47 @@
+{
+  "name": "TransformSales",
+  "properties": {
+    "description": "Runs a Synapse stored procedure to move data from raw staging into the curated sales_mart schema.",
+    "activities": [
+      {
+        "name": "UpsertSalesMart",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [],
+        "typeProperties": {
+          "storedProcedureName": "[dbo].[upsert_sales_mart]",
+          "storedProcedureParameters": {
+            "runDate": {
+              "value": "@pipeline().parameters.runDate",
+              "type": "String"
+            }
+          }
+        },
+        "linkedServiceName": {
+          "referenceName": "SynapseLinkedService",
+          "type": "LinkedServiceReference"
+        }
+      },
+      {
+        "name": "UpdateWatermark",
+        "type": "SqlServerStoredProcedure",
+        "dependsOn": [
+          { "activity": "UpsertSalesMart", "dependencyConditions": ["Succeeded"] }
+        ],
+        "typeProperties": {
+          "storedProcedureName": "[dbo].[update_watermark]",
+          "storedProcedureParameters": {
+            "tableName": { "value": "sales_mart", "type": "String" },
+            "watermarkValue": { "value": "@pipeline().parameters.runDate", "type": "String" }
+          }
+        },
+        "linkedServiceName": {
+          "referenceName": "SynapseLinkedService",
+          "type": "LinkedServiceReference"
+        }
+      }
+    ],
+    "parameters": {
+      "runDate": { "type": "string" }
+    }
+  }
+}
